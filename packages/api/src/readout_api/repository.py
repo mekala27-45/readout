@@ -40,10 +40,8 @@ class ConflictError(ValueError):
     """A write violates the experiment lifecycle."""
 
 
-def database_url() -> str:
-    return os.getenv(
-        "READOUT_DATABASE_URL", os.getenv("DATABASE_URL", "sqlite:///artifacts/readout.db")
-    )
+def database_url(default: str = "sqlite:///artifacts/readout.db") -> str:
+    return os.getenv("READOUT_DATABASE_URL", os.getenv("DATABASE_URL", default))
 
 
 def make_engine(url: str) -> Engine:
