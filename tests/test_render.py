@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from readout_api.repository import Repository
+from readout_render import cli
 from readout_render.renderer import ROOT, build_bundle, publish, render_manifest
+from typer.testing import CliRunner
 
 from scripts.check_no_em_dash import check
 
@@ -192,3 +195,69 @@ def test_claim_gate_checks_stored_readout_digest(tmp_path: Path, manifest: dict[
     assert any("Stored readout digest differs" in error for error in publish(repository, tmp_path))
     manifest["decision"]["rendered_readout_sha256"] = None
     assert any("Missing stored readout digest" in error for error in publish(repository, tmp_path))
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A stand-in repository root for the CLI, invoked from an unrelated empty directory."""
+    root = tmp_path / "checkout"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setattr(cli, "ROOT", root)
+    monkeypatch.delenv("READOUT_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.chdir(elsewhere)
+    return root
+
+
+def store_run(database: Path, key: str) -> dict[str, Any]:
+    repository = Repository("sqlite:///" + database.as_posix())
+    try:
+        repository.create_experiment({"key": key, "name": "Stored", "status": "running"})
+        repository.assign_units(key, ["first", "second"])
+        repository.analyze(key)
+        return repository.latest_manifest(key)
+    finally:
+        repository.close()
+
+
+@pytest.mark.parametrize("selection", ["default", "option", "environment"])
+def test_cli_reads_selected_database_and_writes_repository_readouts(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, selection: str
+) -> None:
+    arguments = ["render", "stored"]
+    if selection == "default":
+        database = checkout / "artifacts/readout.db"
+    else:
+        database = checkout.parent / "chosen.db"
+        url = "sqlite:///" + database.as_posix()
+        if selection == "option":
+            arguments += ["--database-url", url]
+        else:
+            monkeypatch.setenv("READOUT_DATABASE_URL", url)
+    expected = render_manifest(store_run(database, "stored"))
+    result = CliRunner().invoke(cli.app, arguments)
+    assert result.exit_code == 0, result.output
+    assert (checkout / "readouts/stored.md").read_text(encoding="utf-8") == expected["markdown"]
+    assert (checkout / "readouts/stored.html").read_text(encoding="utf-8") == expected["html"]
+    assert list(Path.cwd().iterdir()) == []
+    assert (checkout / "artifacts").exists() == (selection == "default")
+
+
+def test_cli_unknown_key_is_one_line_error(checkout: Path) -> None:
+    store_run(checkout / "artifacts/readout.db", "stored")
+    result = CliRunner().invoke(cli.app, ["render", "missing"])
+    assert result.exit_code == 1
+    assert result.stderr == "Error: experiment 'missing' not found\n"
+    assert result.stdout == ""
+    assert not (checkout / "readouts").exists()
+
+
+def test_cli_absent_database_is_one_line_error_and_is_not_created(checkout: Path) -> None:
+    result = CliRunner().invoke(cli.app, ["render", "stored"])
+    database = checkout / "artifacts/readout.db"
+    assert result.exit_code == 1
+    assert result.stderr.startswith(f"Error: database {database} does not exist;")
+    assert result.stderr.count("\n") == 1
+    assert not (checkout / "artifacts").exists()
+    assert list(Path.cwd().iterdir()) == []
