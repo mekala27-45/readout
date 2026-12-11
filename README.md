@@ -2,6 +2,10 @@
 
 Health first. Evidence before decisions.
 
+[![CI](https://github.com/mekala27-45/readout/actions/workflows/ci.yml/badge.svg)](https://github.com/mekala27-45/readout/actions/workflows/ci.yml) [![Pages](https://github.com/mekala27-45/readout/actions/workflows/pages.yml/badge.svg)](https://github.com/mekala27-45/readout/actions/workflows/pages.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+**[Open the live site](https://mekala27-45.github.io/readout/)** | [Measured results](RESULTS.md) | [Architecture](ARCHITECTURE.md) | [Runbook](docs/runbook.md)
+
 An experimentation registry, deterministic assignment service and statistical review desk. Designs are frozen before this platform accepts observations. Health checks commit before metrics run. The final product is a downloadable decision document rendered directly from stored evidence.
 
 ![Readout instrument panel](docs/demo.gif)
